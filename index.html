@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>施工日誌 測試頁</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f4e79">
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:24px;line-height:1.7}
+h1{font-size:22px;margin:0 0 12px}
+.box{border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0}
+.ok{color:#0a7a2f;font-weight:bold}.bad{color:#b00020;font-weight:bold}
+</style>
+</head>
+<body>
+<h1>施工日誌 測試頁</h1>
+<div class="box">網頁託管：<span class="ok">成功（你看得到這一頁就代表成功）</span></div>
+<div class="box">載入時間：<span id="t"></span></div>
+<div class="box">目前網路：<span id="net"></span></div>
+<div class="box">離線快取：<span id="sw">檢查中…</span></div>
+<script>
+document.getElementById('t').textContent = new Date().toLocaleString('zh-TW');
+function net(){var n=document.getElementById('net');n.textContent=navigator.onLine?'有網路':'沒有網路（離線）';n.className=navigator.onLine?'ok':'bad'}
+net();addEventListener('online',net);addEventListener('offline',net);
+var s=document.getElementById('sw');
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(function(){return navigator.serviceWorker.ready}).then(function(){s.textContent='已啟用，之後沒網路也能開這一頁';s.className='ok'}).catch(function(e){s.textContent='失敗：'+e;s.className='bad'});
+}else{s.textContent='這個瀏覽器不支援離線快取';s.className='bad'}
+</script>
+</body>
+</html>
