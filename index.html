@@ -3,30 +3,105 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>施工日誌 測試頁</title>
+<title>施工日誌 測試頁（階段 C）</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1f4e79">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
-body{font-family:system-ui,sans-serif;margin:0;padding:24px;line-height:1.7}
-h1{font-size:22px;margin:0 0 12px}
-.box{border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0}
-.ok{color:#0a7a2f;font-weight:bold}.bad{color:#b00020;font-weight:bold}
+body{font-family:system-ui,sans-serif;margin:0;padding:16px;line-height:1.6;max-width:720px}
+h1{font-size:20px;margin:0 0 8px}h2{font-size:16px;margin:0 0 6px}
+.box{border:1px solid #ccc;border-radius:8px;padding:12px;margin:10px 0}
+input[type=text]{width:100%;box-sizing:border-box;padding:8px;margin:4px 0;font-size:14px}
+button{padding:10px 14px;font-size:15px;margin:4px 4px 4px 0}
+pre{background:#f4f4f4;padding:8px;border-radius:6px;white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:240px;overflow:auto}
+.ok{color:#0a7a2f}.bad{color:#b00020}
 </style>
 </head>
 <body>
-<h1>施工日誌 測試頁</h1>
-<div class="box">網頁託管：<span class="ok">成功（你看得到這一頁就代表成功）</span></div>
-<div class="box">載入時間：<span id="t"></span></div>
-<div class="box">目前網路：<span id="net"></span></div>
-<div class="box">離線快取：<span id="sw">檢查中…</span></div>
+<h1>階段 C 測試頁</h1>
+<div class="box"><h2>1. 設定</h2>
+Google 用戶端 ID<input type="text" id="cid" placeholder="xxxx.apps.googleusercontent.com">
+Apps Script 網址（/exec 結尾）<input type="text" id="gas" placeholder="https://script.google.com/macros/s/.../exec">
+<button onclick="saveCfg()">儲存設定並重新整理</button></div>
+
+<div class="box"><h2>2. Google 登入</h2>
+<div id="gbtn"></div>
+<div>狀態：<span id="who">尚未登入</span></div>
+<div>憑證到期：<span id="exp">-</span></div>
+<div>登入紀錄（重新開啟 App 時若自動出現新紀錄，代表會自動登入）：</div><pre id="loginlog"></pre>
+<button onclick="localStorage.removeItem('loginlog');renderLog()">清除紀錄</button></div>
+
+<div class="box"><h2>3. 連到 Apps Script 讀寫</h2>
+<button onclick="rw()">寫入再讀回一個小檔案</button><pre id="rwout"></pre></div>
+
+<div class="box"><h2>4. 照片上傳（請選約 20 MB 的照片）</h2>
+<input type="file" id="photo" accept="image/*"><br>
+<button onclick="upPhoto()">上傳</button><pre id="photoout"></pre></div>
+
+<div class="box"><h2>5. 離線</h2>目前網路：<span id="net"></span></div>
+
 <script>
-document.getElementById('t').textContent = new Date().toLocaleString('zh-TW');
-function net(){var n=document.getElementById('net');n.textContent=navigator.onLine?'有網路':'沒有網路（離線）';n.className=navigator.onLine?'ok':'bad'}
+var $=function(i){return document.getElementById(i)};
+var cfg={cid:localStorage.getItem('cid')||'',gas:localStorage.getItem('gas')||''};
+$('cid').value=cfg.cid;$('gas').value=cfg.gas;
+function saveCfg(){localStorage.setItem('cid',$('cid').value.trim());localStorage.setItem('gas',$('gas').value.trim());location.reload()}
+function net(){$('net').textContent=navigator.onLine?'有網路':'沒有網路（離線）';$('net').className=navigator.onLine?'ok':'bad'}
 net();addEventListener('online',net);addEventListener('offline',net);
-var s=document.getElementById('sw');
-if('serviceWorker' in navigator){
-  navigator.serviceWorker.register('sw.js').then(function(){return navigator.serviceWorker.ready}).then(function(){s.textContent='已啟用，之後沒網路也能開這一頁';s.className='ok'}).catch(function(e){s.textContent='失敗：'+e;s.className='bad'});
-}else{s.textContent='這個瀏覽器不支援離線快取';s.className='bad'}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+
+var token=null;
+function jwt(t){var p=t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(p))))}
+function now(){return new Date().toLocaleString('zh-TW')}
+function renderLog(){$('loginlog').textContent=(JSON.parse(localStorage.getItem('loginlog')||'[]')).join('\n')}
+function onCred(r){
+  token=r.credential;var p=jwt(token);
+  $('who').textContent=p.email;$('who').className='ok';
+  $('exp').textContent=new Date(p.exp*1000).toLocaleString('zh-TW');
+  var l=JSON.parse(localStorage.getItem('loginlog')||'[]');l.push(now()+' 取得憑證 '+p.email+'（選取方式：'+(r.select_by||'?')+'）');
+  localStorage.setItem('loginlog',JSON.stringify(l.slice(-30)));renderLog();
+}
+renderLog();
+window.onload=function(){
+  if(!cfg.cid){$('who').textContent='請先在第 1 步填入用戶端 ID';return}
+  var t=setInterval(function(){
+    if(window.google&&google.accounts){clearInterval(t);
+      google.accounts.id.initialize({client_id:cfg.cid,callback:onCred,auto_select:true});
+      google.accounts.id.renderButton($('gbtn'),{theme:'outline',size:'large',text:'signin_with',locale:'zh-TW'});
+      google.accounts.id.prompt();
+    }
+  },200);
+};
+function call(req){
+  var t0=performance.now();
+  req.idToken=token;
+  return fetch(cfg.gas,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(req)})
+    .then(function(r){return r.text()}).then(function(txt){
+      var j;try{j=JSON.parse(txt)}catch(e){throw new Error('回應不是 JSON：'+txt.slice(0,200))}
+      j.ms=Math.round(performance.now()-t0);return j});
+}
+function rw(){
+  var o=$('rwout');if(!token){o.textContent='請先登入';return}
+  var path='spike/hello-'+Date.now()+'.json',body=JSON.stringify({t:now()});
+  o.textContent='寫入中…';
+  call({action:'submit',path:path,body:body}).then(function(w){
+    o.textContent='寫入：'+JSON.stringify(w)+'\n讀回中…';
+    return call({action:'get',path:path}).then(function(g){o.textContent+='\n讀回：'+JSON.stringify(g)})
+  }).catch(function(e){o.textContent+='\n失敗：'+e.message;o.className='bad'});
+}
+function upPhoto(){
+  var o=$('photoout'),f=$('photo').files[0];
+  if(!token){o.textContent='請先登入';return}if(!f){o.textContent='請先選擇照片';return}
+  o.textContent='檔案大小 '+(f.size/1048576).toFixed(1)+' MB，轉碼中…';
+  var fr=new FileReader();
+  fr.onload=function(){
+    var b64=fr.result.split(',')[1];
+    o.textContent+='\n傳送 '+(b64.length/1048576).toFixed(1)+' MB 文字，等待回應…（可能要一兩分鐘）';
+    call({action:'submit',path:'spike/photo-'+Date.now()+'.b64',body:b64}).then(function(r){
+      o.textContent+='\n結果：'+JSON.stringify(r);
+    }).catch(function(e){o.textContent+='\n失敗：'+e.message});
+  };
+  fr.readAsDataURL(f);
+}
 </script>
 </body>
 </html>
